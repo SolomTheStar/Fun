@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duet Pad</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  :root {
+    --bg: #e9eef2; --ink: #1d2a36; --muted: #5d6f80;
+    --you: #2f6f9f; --them: #8a5a9e; --paper: #ffffff; --line: #c9d4dd;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151c23; --ink: #e3eaf0; --muted: #8fa1b2;
+      --you: #6fb0e0; --them: #c69ad8; --paper: #1e2731; --line: #2e3a46;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 16px/1.5 "Atkinson Hyperlegible", system-ui, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 1rem 1.25rem; gap: 1rem; flex-wrap: wrap;
+  }
+  h1 { font-size: 1.25rem; margin: 0; }
+  #status { color: var(--muted); font-size: .95rem; }
+  #status::before {
+    content: ""; display: inline-block; width: .6rem; height: .6rem;
+    border-radius: 50%; background: var(--muted); margin-right: .45rem;
+  }
+  #status.live::before { background: #3fa86a; }
+  main {
+    flex: 1; display: grid; grid-template-columns: 1fr 1fr;
+    gap: 1rem; padding: 0 1.25rem 1.25rem; min-height: 0;
+  }
+  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
+  section { display: flex; flex-direction: column; min-height: 14rem; }
+  label { font-weight: 700; margin-bottom: .4rem; }
+  #mineLabel { color: var(--you); }
+  #theirsLabel { color: var(--them); }
+  textarea {
+    flex: 1; resize: none; width: 100%; padding: 1rem;
+    font: inherit; color: var(--ink); background: var(--paper);
+    border: 1px solid var(--line); border-radius: 6px;
+  }
+  #mine { border-left: 4px solid var(--you); }
+  #theirs { border-left: 4px solid var(--them); }
+  textarea:focus { outline: 2px solid var(--you); outline-offset: 2px; }
+  #full {
+    display: none; flex: 1; align-items: center; justify-content: center;
+    text-align: center; padding: 2rem; font-size: 1.4rem;
+  }
+  body.is-full main { display: none; }
+  body.is-full #full { display: flex; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Duet Pad</h1>
+  <span id="status">Connecting…</span>
+</header>
+<main>
+  <section>
+    <label id="mineLabel" for="mine">You</label>
+    <textarea id="mine" placeholder="Type here. The other person sees it as you write."></textarea>
+  </section>
+  <section>
+    <label id="theirsLabel" for="theirs">Other person</label>
+    <textarea id="theirs" readonly placeholder="Waiting for someone to join…"></textarea>
+  </section>
+</main>
+<div id="full">There are already 2 people online.</div>
+
+<script>
+// One shared "room" per deployed URL, so each GitHub Pages site gets its own pad.
+function hash(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h).toString(36); }
+const HOST_ID = "duetpad-" + hash(location.host + location.pathname);
+
+const mine = document.getElementById("mine");
+const theirs = document.getElementById("theirs");
+const statusEl = document.getElementById("status");
+
+let peer = null, conn = null, isHost = false, done = false;
+
+function setStatus(text, live) {
+  statusEl.textContent = text;
+  statusEl.classList.toggle("live", !!live);
+}
+
+function showFull() {
+  done = true;
+  document.body.classList.add("is-full");
+  setStatus("Room full");
+  if (peer) peer.destroy();
+}
+
+function send(msg) { if (conn && conn.open) conn.send(msg); }
+
+function attach(c) {
+  conn = c;
+  c.on("open", () => {
+    setStatus("2 people online", true);
+    send({ type: "text", value: mine.value });
+  });
+  c.on("data", (msg) => {
+    if (msg.type === "full") showFull();
+    else if (msg.type === "text") theirs.value = msg.value;
+  });
+  c.on("close", onPartnerLeft);
+  c.on("error", onPartnerLeft);
+}
+
+function onPartnerLeft() {
+  if (done) return;
+  conn = null;
+  theirs.value = "";
+  if (isHost) {
+    setStatus("Waiting for someone to join…");
+  } else {
+    // Host left: try to take over as host.
+    setStatus("Other person left. Reconnecting…");
+    restart(1500);
+  }
+}
+
+function restart(delay) {
+  if (done) return;
+  if (peer) peer.destroy();
+  peer = null; conn = null;
+  setTimeout(start, delay);
+}
+
+function start() {
+  if (done) return;
+  isHost = false;
+  peer = new Peer(HOST_ID);
+
+  peer.on("open", () => {
+    // We got the room ID, so we're the first person here.
+    isHost = true;
+    setStatus("Waiting for someone to join…");
+    peer.on("connection", (c) => {
+      if (conn && conn.open) {
+        // Third person: tell them it's full, then hang up.
+        c.on("open", () => { c.send({ type: "full" }); setTimeout(() => c.close(), 500); });
+        return;
+      }
+      attach(c);
+    });
+  });
+
+  peer.on("error", (err) => {
+    if (err.type === "unavailable-id") {
+      // Someone is already hosting, so join them as the guest.
+      peer.destroy();
+      joinAsGuest();
+    } else if (!isHost) {
+      setStatus("Connection problem. Retrying…");
+      restart(3000);
+    }
+  });
+}
+
+function joinAsGuest() {
+  peer = new Peer();
+  peer.on("open", () => {
+    const c = peer.connect(HOST_ID, { reliable: true });
+    attach(c);
+    // If the host never answers (e.g. a stale ID), try again.
+    setTimeout(() => { if (!done && !(c.open)) restart(1000); }, 8000);
+  });
+  peer.on("error", (err) => {
+    if (err.type === "peer-unavailable") restart(2000);
+    else { setStatus("Connection problem. Retrying…"); restart(3000); }
+  });
+}
+
+mine.addEventListener("input", () => send({ type: "text", value: mine.value }));
+start();
+</script>
+</body>
+</html>
