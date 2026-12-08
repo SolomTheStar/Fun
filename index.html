@@ -3,115 +3,253 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Duet Pad</title>
+<title>Two Lanterns</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   :root {
-    --bg: #e9eef2; --ink: #1d2a36; --muted: #5d6f80;
-    --you: #2f6f9f; --them: #8a5a9e; --paper: #ffffff; --line: #c9d4dd;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #151c23; --ink: #e3eaf0; --muted: #8fa1b2;
-      --you: #6fb0e0; --them: #c69ad8; --paper: #1e2731; --line: #2e3a46;
-    }
+    color-scheme: dark;
+    --ink: #f2f0ea; --muted: rgba(242,240,234,.68);
+    --you: #ffc773; --them: #7fe3d8;
+    --box: rgba(0,0,0,.55); --edge: rgba(255,255,255,.14);
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body {
-    background: var(--bg); color: var(--ink);
-    font: 16px/1.5 "Atkinson Hyperlegible", system-ui, sans-serif;
-    display: flex; flex-direction: column;
+    color: var(--ink); background: #05070b;
+    font: 16px/1.55 "Figtree", system-ui, sans-serif;
+    display: flex; flex-direction: column; min-height: 100%;
   }
-  header {
-    display: flex; justify-content: space-between; align-items: baseline;
-    padding: 1rem 1.25rem; gap: 1rem; flex-wrap: wrap;
+
+  /* Background photo + a soft vignette for readability */
+  #bg {
+    position: fixed; inset: 0; z-index: -2;
+    background: #05070b center / cover no-repeat;
+    transition: opacity .6s ease;
   }
-  h1 { font-size: 1.25rem; margin: 0; }
-  #status { color: var(--muted); font-size: .95rem; }
+  #bg.fading { opacity: 0; }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1;
+    background: radial-gradient(ellipse at center, rgba(0,0,0,.1) 0%, rgba(0,0,0,.55) 100%);
+  }
+
+  header { text-align: center; padding: 3rem 1.25rem 1.5rem; }
+  h1 {
+    font-family: "Young Serif", Georgia, serif; font-weight: 400;
+    font-size: clamp(2.4rem, 6vw, 4rem); line-height: 1.05;
+    margin: 0; letter-spacing: .01em;
+    text-shadow: 0 0 28px rgba(255,199,115,.35), 0 2px 10px rgba(0,0,0,.6);
+  }
+  .tagline {
+    margin: .7rem auto 0; max-width: 34rem; color: var(--muted);
+    font-size: 1.05rem; text-shadow: 0 1px 6px rgba(0,0,0,.7);
+  }
+  #status {
+    display: inline-flex; align-items: center; gap: .5rem;
+    margin-top: 1.2rem; padding: .35rem .9rem; border-radius: 999px;
+    background: var(--box); border: 1px solid var(--edge);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    font-size: .9rem; color: var(--muted);
+  }
   #status::before {
-    content: ""; display: inline-block; width: .6rem; height: .6rem;
-    border-radius: 50%; background: var(--muted); margin-right: .45rem;
+    content: ""; width: .55rem; height: .55rem; border-radius: 50%;
+    background: var(--muted);
   }
-  #status.live::before { background: #3fa86a; }
+  #status.live { color: var(--ink); }
+  #status.live::before { background: #6fe39a; box-shadow: 0 0 8px #6fe39a; }
+
   main {
-    flex: 1; display: grid; grid-template-columns: 1fr 1fr;
-    gap: 1rem; padding: 0 1.25rem 1.25rem; min-height: 0;
+    width: 100%; max-width: 72rem; margin: 0 auto;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem;
+    padding: 0 1.25rem;
   }
-  @media (max-width: 700px) { main { grid-template-columns: 1fr; } }
-  section { display: flex; flex-direction: column; min-height: 14rem; }
-  label { font-weight: 700; margin-bottom: .4rem; }
+  @media (max-width: 720px) { main { grid-template-columns: 1fr; } }
+
+  .pane {
+    display: flex; flex-direction: column;
+    height: clamp(13rem, 42vh, 24rem);
+    background: var(--box); border: 1px solid var(--edge); border-radius: 14px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    overflow: hidden;
+  }
+  .pane-head {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: .75rem 1rem; border-bottom: 1px solid var(--edge);
+  }
+  .pane-head label { font-weight: 600; display: flex; align-items: center; gap: .5rem; }
+  .pane-head label::before {
+    content: ""; width: .6rem; height: .6rem; border-radius: 50%;
+    background: currentColor; box-shadow: 0 0 10px currentColor;
+  }
   #mineLabel { color: var(--you); }
   #theirsLabel { color: var(--them); }
+  .hint { font-size: .85rem; color: var(--muted); }
+  #typing { opacity: 0; transition: opacity .2s; }
+  #typing.on { opacity: 1; }
+
   textarea {
     flex: 1; resize: none; width: 100%; padding: 1rem;
-    font: inherit; color: var(--ink); background: var(--paper);
-    border: 1px solid var(--line); border-radius: 6px;
+    font: inherit; font-size: 1.05rem; color: var(--ink);
+    background: transparent; border: 0;
   }
-  #mine { border-left: 4px solid var(--you); }
-  #theirs { border-left: 4px solid var(--them); }
-  textarea:focus { outline: 2px solid var(--you); outline-offset: 2px; }
+  textarea::placeholder { color: rgba(242,240,234,.42); }
+  textarea:focus { outline: none; }
+  .pane:focus-within { border-color: rgba(255,199,115,.55); }
+  #mine { caret-color: var(--you); }
+
+  /* Background picker */
+  .scenes {
+    display: flex; justify-content: center; gap: .75rem; flex-wrap: wrap;
+    padding: 1.75rem 1.25rem .75rem;
+  }
+  .scene {
+    display: flex; align-items: center; gap: .55rem;
+    padding: .3rem .85rem .3rem .3rem; border-radius: 999px; cursor: pointer;
+    font: inherit; font-size: .9rem; color: var(--ink);
+    background: var(--box); border: 1px solid var(--edge);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  .scene span.thumb {
+    width: 1.9rem; height: 1.9rem; border-radius: 50%;
+    background: center / cover no-repeat;
+  }
+  .scene[aria-pressed="true"] { border-color: var(--you); box-shadow: 0 0 0 1px var(--you); }
+  .scene:focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
+
+  footer {
+    text-align: center; font-size: .78rem; color: var(--muted);
+    padding: .5rem 1rem 1.25rem; margin-top: auto;
+  }
+  footer a { color: inherit; }
+
   #full {
-    display: none; flex: 1; align-items: center; justify-content: center;
-    text-align: center; padding: 2rem; font-size: 1.4rem;
+    display: none; margin: 2rem auto; max-width: 30rem; padding: 2rem;
+    text-align: center; font-size: 1.3rem;
+    background: var(--box); border: 1px solid var(--edge); border-radius: 14px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   }
-  body.is-full main { display: none; }
-  body.is-full #full { display: flex; }
+  body.is-full main, body.is-full #status { display: none; }
+  body.is-full #full { display: block; }
+
+  @media (prefers-reduced-motion: reduce) { #bg { transition: none; } }
 </style>
 </head>
 <body>
+<div id="bg"></div>
+
 <header>
-  <h1>Duet Pad</h1>
-  <span id="status">Connecting…</span>
+  <h1>Two Lanterns</h1>
+  <p class="tagline">Two people, two pages, one quiet room. Write in yours and watch theirs fill in as they type.</p>
+  <div id="status">Connecting…</div>
 </header>
+
 <main>
-  <section>
-    <label id="mineLabel" for="mine">You</label>
-    <textarea id="mine" placeholder="Type here. The other person sees it as you write."></textarea>
+  <section class="pane">
+    <div class="pane-head">
+      <label id="mineLabel" for="mine">You</label>
+      <span class="hint" id="count">0 characters</span>
+    </div>
+    <textarea id="mine" placeholder="Start writing. The other person sees every word as it appears."></textarea>
   </section>
-  <section>
-    <label id="theirsLabel" for="theirs">Other person</label>
-    <textarea id="theirs" readonly placeholder="Waiting for someone to join…"></textarea>
+  <section class="pane">
+    <div class="pane-head">
+      <label id="theirsLabel" for="theirs">Them</label>
+      <span class="hint" id="typing">typing…</span>
+    </div>
+    <textarea id="theirs" readonly placeholder="Their words will appear here once someone joins."></textarea>
   </section>
 </main>
-<div id="full">There are already 2 people online.</div>
+
+<div id="full">There are already 2 people online.<br><span class="hint">Try again later.</span></div>
+
+<nav class="scenes" id="scenes" aria-label="Choose your background"></nav>
+
+<footer>Background: <a id="credit" href="#" target="_blank" rel="noopener"></a> on Unsplash. Only you see your choice.</footer>
 
 <script>
-// One shared "room" per deployed URL, so each GitHub Pages site gets its own pad.
+// ---------- Backgrounds (all free under the Unsplash License) ----------
+const IMG = (id, w) => `https://images.unsplash.com/${id}?auto=format&fit=crop&q=70&w=${w}`;
+const SCENES = {
+  stars:  { label: "Starry sky",  id: "photo-1591708370135-f2fac858e97b",
+            by: "Mitchell Luo", page: "https://unsplash.com/photos/wE0PFSVsyqA" },
+  ocean:  { label: "Glowing deep", id: "photo-1501600288911-af4217e54281",
+            by: "Billy Huynh",  page: "https://unsplash.com/photos/ai88EhjYDe4" },
+  forest: { label: "Pine forest",  id: "photo-1418065460487-3e41a6c84dc5",
+            by: "Jay Mantri",   page: "https://unsplash.com/photos/TFyi0QOx08c" }
+};
+const bg = document.getElementById("bg");
+const scenesEl = document.getElementById("scenes");
+const credit = document.getElementById("credit");
+
+function setScene(key, animate) {
+  const s = SCENES[key] || SCENES.stars;
+  const apply = () => {
+    bg.style.backgroundImage = `url("${IMG(s.id, 2400)}")`;
+    bg.classList.remove("fading");
+  };
+  if (animate) {
+    const img = new Image();
+    img.onload = () => { bg.classList.add("fading"); setTimeout(apply, 300); };
+    img.src = IMG(s.id, 2400);
+  } else apply();
+  credit.textContent = s.by; credit.href = s.page;
+  scenesEl.querySelectorAll(".scene").forEach(b => b.setAttribute("aria-pressed", b.dataset.key === key));
+  try { localStorage.setItem("twolanterns-scene", key); } catch (e) {}
+}
+
+for (const [key, s] of Object.entries(SCENES)) {
+  const b = document.createElement("button");
+  b.className = "scene"; b.dataset.key = key; b.type = "button";
+  b.innerHTML = `<span class="thumb" style="background-image:url('${IMG(s.id, 80)}')"></span>${s.label}`;
+  b.onclick = () => setScene(key, true);
+  scenesEl.appendChild(b);
+}
+let saved = "stars";
+try { saved = localStorage.getItem("twolanterns-scene") || "stars"; } catch (e) {}
+setScene(saved, false);
+
+// ---------- Realtime connection ----------
 function hash(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h).toString(36); }
 const HOST_ID = "duetpad-" + hash(location.host + location.pathname);
 
 const mine = document.getElementById("mine");
 const theirs = document.getElementById("theirs");
 const statusEl = document.getElementById("status");
+const countEl = document.getElementById("count");
+const typingEl = document.getElementById("typing");
 
-let peer = null, conn = null, isHost = false, done = false;
+let peer = null, conn = null, isHost = false, done = false, typingTimer = null;
 
 function setStatus(text, live) {
   statusEl.textContent = text;
   statusEl.classList.toggle("live", !!live);
 }
-
 function showFull() {
   done = true;
   document.body.classList.add("is-full");
-  setStatus("Room full");
   if (peer) peer.destroy();
 }
-
 function send(msg) { if (conn && conn.open) conn.send(msg); }
 
 function attach(c) {
   conn = c;
   c.on("open", () => {
-    setStatus("2 people online", true);
-    send({ type: "text", value: mine.value });
+    setStatus("You’re both here", true);
+    send({ type: "text", value: mine.value, initial: true });
   });
   c.on("data", (msg) => {
     if (msg.type === "full") showFull();
-    else if (msg.type === "text") theirs.value = msg.value;
+    else if (msg.type === "text") {
+      theirs.value = msg.value;
+      theirs.scrollTop = theirs.scrollHeight;
+      if (!msg.initial) {
+        typingEl.classList.add("on");
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(() => typingEl.classList.remove("on"), 1200);
+      }
+    }
   });
   c.on("close", onPartnerLeft);
   c.on("error", onPartnerLeft);
@@ -121,13 +259,9 @@ function onPartnerLeft() {
   if (done) return;
   conn = null;
   theirs.value = "";
-  if (isHost) {
-    setStatus("Waiting for someone to join…");
-  } else {
-    // Host left: try to take over as host.
-    setStatus("Other person left. Reconnecting…");
-    restart(1500);
-  }
+  typingEl.classList.remove("on");
+  if (isHost) setStatus("Waiting for someone to join…");
+  else { setStatus("They left. Reconnecting…"); restart(1500); }
 }
 
 function restart(delay) {
@@ -141,30 +275,20 @@ function start() {
   if (done) return;
   isHost = false;
   peer = new Peer(HOST_ID);
-
   peer.on("open", () => {
-    // We got the room ID, so we're the first person here.
     isHost = true;
     setStatus("Waiting for someone to join…");
     peer.on("connection", (c) => {
       if (conn && conn.open) {
-        // Third person: tell them it's full, then hang up.
         c.on("open", () => { c.send({ type: "full" }); setTimeout(() => c.close(), 500); });
         return;
       }
       attach(c);
     });
   });
-
   peer.on("error", (err) => {
-    if (err.type === "unavailable-id") {
-      // Someone is already hosting, so join them as the guest.
-      peer.destroy();
-      joinAsGuest();
-    } else if (!isHost) {
-      setStatus("Connection problem. Retrying…");
-      restart(3000);
-    }
+    if (err.type === "unavailable-id") { peer.destroy(); joinAsGuest(); }
+    else if (!isHost) { setStatus("Connection problem. Retrying…"); restart(3000); }
   });
 }
 
@@ -173,8 +297,7 @@ function joinAsGuest() {
   peer.on("open", () => {
     const c = peer.connect(HOST_ID, { reliable: true });
     attach(c);
-    // If the host never answers (e.g. a stale ID), try again.
-    setTimeout(() => { if (!done && !(c.open)) restart(1000); }, 8000);
+    setTimeout(() => { if (!done && !c.open) restart(1000); }, 8000);
   });
   peer.on("error", (err) => {
     if (err.type === "peer-unavailable") restart(2000);
@@ -182,7 +305,11 @@ function joinAsGuest() {
   });
 }
 
-mine.addEventListener("input", () => send({ type: "text", value: mine.value }));
+mine.addEventListener("input", () => {
+  const n = mine.value.length;
+  countEl.textContent = n + (n === 1 ? " character" : " characters");
+  send({ type: "text", value: mine.value });
+});
 start();
 </script>
 </body>
