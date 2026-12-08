@@ -133,10 +133,33 @@
   body.is-full main, body.is-full #status { display: none; }
   body.is-full #full { display: block; }
 
+  /* Name gate: hides the room until a name is entered */
+  #gate {
+    display: none; margin: 1rem auto 0; width: calc(100% - 2.5rem); max-width: 26rem;
+    padding: 1.75rem; text-align: center;
+    background: var(--box); border: 1px solid var(--edge); border-radius: 14px;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  }
+  #gate label { display: block; font-size: 1.1rem; margin-bottom: .9rem; }
+  #gate input {
+    width: 100%; padding: .75rem 1rem; font: inherit; font-size: 1.05rem;
+    color: var(--ink); background: rgba(255,255,255,.08);
+    border: 1px solid var(--edge); border-radius: 10px; text-align: center;
+  }
+  #gate input:focus { outline: 2px solid var(--you); outline-offset: 2px; }
+  #gate button {
+    margin-top: 1rem; padding: .65rem 1.6rem; border: 0; border-radius: 999px;
+    font: inherit; font-weight: 600; color: #1a1206; background: var(--you); cursor: pointer;
+  }
+  #gate button:disabled { opacity: .45; cursor: default; }
+  #gate button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  body.at-gate #gate { display: block; }
+  body.at-gate main, body.at-gate #status { display: none; }
+
   @media (prefers-reduced-motion: reduce) { #bg { transition: none; } }
 </style>
 </head>
-<body>
+<body class="at-gate">
 <div id="bg"></div>
 
 <header>
@@ -144,6 +167,12 @@
   <p class="tagline">Two people, two pages, one quiet room. Write in yours and watch theirs fill in as they type.</p>
   <div id="status">Connecting…</div>
 </header>
+
+<form id="gate" autocomplete="off">
+  <label for="nameInput">What should the other person call you?</label>
+  <input id="nameInput" maxlength="24" placeholder="Your name" required>
+  <button type="submit" id="enter" disabled>Enter the room</button>
+</form>
 
 <main>
   <section class="pane">
@@ -220,7 +249,11 @@ const statusEl = document.getElementById("status");
 const countEl = document.getElementById("count");
 const typingEl = document.getElementById("typing");
 
+const mineLabel = document.getElementById("mineLabel");
+const theirsLabel = document.getElementById("theirsLabel");
+
 let peer = null, conn = null, isHost = false, done = false, typingTimer = null;
+let myName = "", theirName = "";
 
 function setStatus(text, live) {
   statusEl.textContent = text;
@@ -236,11 +269,18 @@ function send(msg) { if (conn && conn.open) conn.send(msg); }
 function attach(c) {
   conn = c;
   c.on("open", () => {
-    setStatus("You’re both here", true);
+    setStatus("Connected. Waiting for their name…", true);
+    send({ type: "name", value: myName });
     send({ type: "text", value: mine.value, initial: true });
   });
   c.on("data", (msg) => {
     if (msg.type === "full") showFull();
+    else if (msg.type === "name") {
+      theirName = String(msg.value || "").slice(0, 24) || "Someone";
+      theirsLabel.textContent = theirName;
+      theirs.placeholder = `Waiting for ${theirName} to write something…`;
+      setStatus(`${myName} and ${theirName} are here`, true);
+    }
     else if (msg.type === "text") {
       theirs.value = msg.value;
       theirs.scrollTop = theirs.scrollHeight;
@@ -259,6 +299,9 @@ function onPartnerLeft() {
   if (done) return;
   conn = null;
   theirs.value = "";
+  theirName = "";
+  theirsLabel.textContent = "Them";
+  theirs.placeholder = "Their words will appear here once someone joins.";
   typingEl.classList.remove("on");
   if (isHost) setStatus("Waiting for someone to join…");
   else { setStatus("They left. Reconnecting…"); restart(1500); }
@@ -310,7 +353,28 @@ mine.addEventListener("input", () => {
   countEl.textContent = n + (n === 1 ? " character" : " characters");
   send({ type: "text", value: mine.value });
 });
-start();
+
+// ---------- Name gate ----------
+const gate = document.getElementById("gate");
+const nameInput = document.getElementById("nameInput");
+const enterBtn = document.getElementById("enter");
+
+try { nameInput.value = localStorage.getItem("twolanterns-name") || ""; } catch (e) {}
+const checkName = () => { enterBtn.disabled = !nameInput.value.trim(); };
+nameInput.addEventListener("input", checkName);
+checkName();
+nameInput.focus();
+
+gate.addEventListener("submit", (e) => {
+  e.preventDefault();
+  myName = nameInput.value.trim().slice(0, 24);
+  if (!myName) return;
+  try { localStorage.setItem("twolanterns-name", myName); } catch (e) {}
+  mineLabel.textContent = myName + " (you)";
+  document.body.classList.remove("at-gate");
+  mine.focus();
+  start(); // join the room only once a name is set
+});
 </script>
 </body>
 </html>
